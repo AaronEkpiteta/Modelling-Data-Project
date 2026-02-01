@@ -1,0 +1,356 @@
+---
+title: "Income Disparities Analysis: Task 2"
+author: "Aaron Ekpiteta"
+date: "April 2025"
+format: pdf
+toc: true
+toc-depth: 2
+number-sections: true
+fontsize: 11pt
+---
+
+# Project Background and Reflection
+
+This project investigates income disparities among adults in the United States, using the 1994 Census dataset. The dataset contains a range of demographic, employment, and financial variables, including age, workclass, education level, hours worked per week, and income classification (earning above or below $50,000 annually). The aim of this study is to explore socio-economic patterns influencing income levels and to model the factors that contribute to a higher probability of earning above $50,000.
+
+In Task 1, feedback highlighted several areas for improvement. Firstly, it was noted that my exploratory data analysis (EDA) did not naturally lead into the development of research questions. Instead, the questions were pre-defined at the start. Secondly, the EDA section included modelling, which was beyond the intended scope of Task 1. Lastly, there were no references to external academic sources, and the notebook lacked Markdown structure for clear organization.
+
+In response to this feedback, significant changes have been implemented in Task 2. The research questions were finalised only after careful exploratory analysis of the data and are now directly linked to observed patterns. Each research question is grounded in relevant peer-reviewed literature to provide academic support for the hypotheses. The modelling work is clearly separated from EDA and conducted only after the questions are fully developed. Furthermore, this report is properly formatted using Quarto Markdown, ensuring a professional structure that guides the reader through the methodology, results, and critical discussion.
+
+The following sections present the final research questions, a description of the data preparation process, an exploratory data analysis, and subsequent modelling to answer each research question.
+
+# Research Questions
+
+Based on the exploratory data analysis, the following research questions were developed:
+
+1. To what extent does working more than 40 hours per week increase the likelihood of earning above $50k? (Cha & Weeden, 2014)
+
+2. How does education level interact with workclass in determining the probability of earning above $50k? (Bahl & Sharma, 2023)
+
+3. Is there a non-linear relationship between age and the probability of earning above $50k? (Office for National Statistics, 2015)
+
+Each question is motivated by patterns observed in the data and supported by previous research, providing a solid foundation for further modelling.
+
+# Data Preparation
+```{r}
+library(tidyverse)
+library(ggplot2)
+library(dplyr)
+```
+
+```{r}
+dataset1 <- read.csv("dataset1.csv")
+
+head(dataset1)
+
+str(dataset1)
+
+colSums(is.na(dataset1))
+```
+
+```{r}
+summary(dataset1)
+
+sapply(dataset1, function(x) if(is.factor(x) | is.character(x)) unique(x))
+
+```
+
+```{r}
+replace_na_mode <- function(x) {
+  if (is.factor(x) | is.character(x)) {
+    return(factor(replace(x, is.na(x), names(which.max(table(x))))))
+  }
+  return(x)
+}
+
+dataset1 <- dataset1 %>% mutate(across(everything(), replace_na_mode))
+```
+
+```{r}
+# Convert '?' to NA
+dataset1[dataset1 == "?"] <- NA
+
+# Remove rows with missing values
+dataset1 <- na.omit(dataset1)
+
+# Check if missing values are removed
+colSums(is.na(dataset1))
+
+```
+
+```{r}
+dataset1$income_binary <- ifelse(dataset1$income == ">50K", 1, 0)
+```
+
+# EDA
+
+## Income Distribution
+```{r}
+
+# Distribution of Income
+ggplot(dataset1, aes(x = income)) + 
+  geom_bar(fill = "steelblue") + 
+  theme_minimal() + 
+  labs(title = "Distribution of Income Levels", x = "Income", y = "Count")
+
+```
+
+The dataset is heavily skewed, with a significantly larger proportion of individuals earning less than or equal to $50k compared to those earning above $50k. This imbalance suggests the need for careful model evaluation, especially regarding metrics like precision and recall.
+
+## Income by Education Level
+```{R}
+# Income vs. Education Level
+ggplot(dataset1, aes(x = education, fill = income)) + 
+  geom_bar(position = "dodge") + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1)) + 
+  labs(title = "Income vs Education Level", x = "Education", y = "Count")
+```
+
+Higher education levels, such as Bachelor's, Master's and Doctorate degrees, are associated with a higher probability of earning above $50k. In contrast, individuals with lower education levels are overwhelmingly in the <=$50k category. This supports the inclusion of education in predictive modelling.
+
+## Income by Workclass
+```{R}
+# Income vs. Workclass
+ggplot(dataset1, aes(x = workclass, fill = income)) + 
+  geom_bar(position = "dodge") + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1)) + 
+  labs(title = "Income Distribution by Workclass", x = "Workclass", y = "Count")
+```
+
+Income distribution varies by Workclass. Private-sector employees dominate the dataset, but high earners are relatively more concentrated in the "Self-Employed-Inc" and "Federal-Government" categories. This justifies exploring Workclass as an important predictor, possibly interacting with education.
+
+## Age Distribution by Income Group
+```{R}
+# Age Distribution by Income Group
+ggplot(dataset1, aes(x = age, fill = income)) + 
+  geom_histogram(bins = 30, alpha = 0.7, position = "identity") + 
+  theme_minimal() + 
+  labs(title = "Age Distribution by Income Level", x = "Age", y = "Count")
+```
+
+Individuals earning above $50k tend to be older, typically between 35 and 55. This suggests that income increases with age, likely reflecting cumulative work experience and career progression, but may plateau later in life motivating further investigation of non-linear age effects.
+
+## Hours Worked Per Week vs Income
+```{R}
+# Hours Per Week Worked vs. Income
+ggplot(dataset1, aes(x = hours.per.week, fill = income)) + 
+  geom_histogram(bins = 30, alpha = 0.7, position = "identity") + 
+  theme_minimal() + 
+  labs(title = "Hours Worked Per Week vs. Income", x = "Hours Per Week", y = "Count")
+
+```
+
+The likelihood of earning over $50,000 is higher for those who work more than 40 hours per week. Longer working hours may have a favourable impact on earnings, as seen by the fact that most workers cluster around 40 hours, but those that work overtime are more likely to earn more.
+
+## Correlation Matrix of Numerical Variables
+```{r}
+# Select only numerical columns
+numeric_vars <- dataset1 %>% select_if(is.numeric)
+
+# Compute correlation matrix
+cor_matrix <- cor(numeric_vars, use = "complete.obs")
+
+# Print correlation matrix
+print(cor_matrix)
+
+```
+
+The correlation analysis shows that education level, hours worked per week, and age show moderate positive relationships with income. Other variables, such as final weight (fnlwgt), show minimal correlation. This guides the focus toward variables with stronger relationships for predictive modelling.
+
+
+# Modelling Approach
+
+This section presents the modelling techniques used to address each research question. Logistic regression models were selected due to the binary nature of the income variable (>50K vs <=50K). Interaction terms and polynomial transformations were incorporated where appropriate to explore non-linear and interaction effects.
+
+## Research Question 1: To what extent does working more than 40 hours per week increase the likelihood of earning above $50K?
+
+### Methodology
+
+To investigate this research question, a logistic regression model was fitted with weekly hours worked (`hours.per.week`) as the independent variable and income (`income_binary`) as the dependent variable (1 = >50K, 0 = <=50K). Logistic regression is appropriate for binary classification problems and provides interpretable coefficients in terms of odds ratios.
+
+```{r}
+# Logistic regression model: Hours worked vs income
+model_hours <- glm(income_binary ~ hours.per.week, data = dataset1, family = "binomial")
+
+# View summary of the model
+summary(model_hours)
+```
+
+### Results
+
+The coefficient for hours.per.week was found to be positive and statistically significant (p < 0.001).
+
+The odds ratio for each additional hour worked was calculated as:
+```{r}
+# Calculate odds ratio for hours worked
+exp(coef(model_hours)["hours.per.week"])
+```
+An odds ratio greater than 1 indicates that each extra hour worked increases the odds of earning above $50k.
+
+### Visualising the relationship
+
+```{r}
+# Create a new data frame for prediction
+hours_grid <- data.frame(hours.per.week = seq(min(dataset1$hours.per.week), max(dataset1$hours.per.week), length.out = 100))
+
+# Predict probabilities from your fitted model
+hours_grid$predicted_prob <- predict(model_hours, newdata = hours_grid, type = "response")
+
+# Plot predicted probability vs hours worked
+ggplot(hours_grid, aes(x = hours.per.week, y = predicted_prob)) +
+  geom_line(color = "blue", linewidth = 1.2) +
+  labs(title = "Predicted Probability of Earning >50K by Hours Worked",
+       x = "Hours Worked Per Week",
+       y = "Predicted Probability of >50K Income") +
+  theme_minimal()
+```
+
+### Interpretation
+
+The predicted probability plot derived from the logistic regression model shows a clear positive relationship between hours worked per week and the likelihood of earning above $50K. The probability remains low for individuals working less than 40 hours but begins to rise steadily as weekly working hours increase, particularly beyond the 40-hour threshold.
+
+This visualisation directly answers Research Question 1 by demonstrating that working more hours significantly increases the probability of being in a higher income group. These findings align with those of Cha and Weeden (2014), who observed that extended work hours are often rewarded with wage premiums, particularly in professional and managerial occupations. 
+
+However, while longer working hours appear beneficial for income, it is essential to consider sustainability and ethical implications, as getting overworked can lead to diminished well-being and work-life imbalance for many individuals.
+
+## Research Question 2: How does education level interact with workclass in determining the probability of earning above $50K?
+
+### Methodology
+
+To address Research Question 2, a logistic regression model was fitted, including an interaction term between `education` and `workclass`. Interaction modelling allows exploration of whether the effect of education level on income varies across different work sectors.
+
+```{r}
+# Logistic regression with interaction between education and workclass
+model_interaction <- glm(income_binary ~ education * workclass, data = dataset1, family = "binomial")
+
+# View model summary
+summary(model_interaction)
+```
+
+### 5.2.2 Interpretation
+
+The logistic regression model with an interaction term between education level and workclass reveals significant differences in how education influences the probability of earning above $50K across different employment sectors. For example, individuals with a Bachelor's or Master's degree working in the private sector show a higher predicted probability of earning above $50K compared to those with equivalent education in government or self-employment sectors.
+
+This finding directly answers Research Question 2 by demonstrating that the returns to education are not uniform across work sectors. These results align with the research of Bahl and Sharma (2023), who found that education-occupation mismatches and departmental differences significantly affect wage outcomes.
+
+From a sustainability and ethical perspective, this result highlights systemic inequalities that may persist across work sectors. Individuals in public or non-profit sectors, despite high educational attainment, may experience under-compensation relative to those in the private sector. This can discourage talented individuals from pursuing careers in socially valuable but lower-paying sectors, such as education, healthcare, or public administration, which has broader consequences for social sustainability.
+
+Furthermore, EDI (Equality, Diversity, and Inclusion) concerns arise if certain demographic groups are over represented in lower-paying sectors due to historical barriers, biases, or unequal access to private-sector opportunities. Addressing these systemic imbalances is crucial for creating a fairer and more inclusive labor market.
+
+### Visualisation
+```{r}
+#Simplify education levels (if you haven't already)
+dataset1 <- dataset1 %>%
+  mutate(education_simple = case_when(
+    education %in% c("Preschool", "1st-4th", "5th-6th", "7th-8th", "9th", "10th", "11th", "12th") ~ "Less than HS",
+    education == "HS-grad" ~ "High School Grad",
+    education == "Some-college" ~ "Some College",
+    education %in% c("Assoc-acdm", "Assoc-voc") ~ "Associate Degree",
+    education == "Bachelors" ~ "Bachelors",
+    education %in% c("Masters", "Prof-school", "Doctorate") ~ "Postgraduate"
+  ))
+
+# Filter important workclasses
+important_classes <- c("Private", "Self-emp-inc", "Federal-gov", "State-gov")
+dataset_filtered <- dataset1 %>% filter(workclass %in% important_classes)
+
+# Create a new combined label: Workclass + Education
+dataset_filtered <- dataset_filtered %>%
+  mutate(workclass_education = paste(workclass, education_simple, sep = " - "))
+
+# Summarise proportion of >50K for each group
+summary_data <- dataset_filtered %>%
+  group_by(workclass_education) %>%
+  summarise(mean_income = mean(income_binary)) %>%
+  arrange(desc(mean_income))
+
+# Simple bar plot
+ggplot(summary_data, aes(x = reorder(workclass_education, mean_income), y = mean_income)) +
+  geom_col(fill = "steelblue") +
+  coord_flip() +
+  labs(title = "Proportion of >50K Earners by Education and Workclass",
+       x = "Workclass and Education",
+       y = "Proportion Earning >50K") +
+  theme_minimal()
+```
+Figure 2 presents the proportion of individuals earning above $50K across combinations of education level and workclass. The visualisation reveals that individuals with a Bachelor's or Postgraduate education working in the private sector have the highest probabilities of earning above $50K. In contrast, higher education levels do not translate into equally high income probabilities within government sectors. This supports the notion that sectoral differences significantly mediate the financial returns to education.
+
+
+## Research Question 3: Is there a non-linear relationship between age and the probability of earning above $50K?
+
+### Methodology
+
+To explore whether the relationship between age and the probability of earning above $50K is non-linear, a logistic regression model was fitted with both `age` and `age^2` (age squared) as independent variables. The inclusion of a squared term allows the model to capture any curvature (such as a peak or plateau) in the relationship.
+
+```{r}
+# Create age squared variable if you haven't already
+dataset1$age_squared <- dataset1$age^2
+
+# Logistic regression with age and age squared
+model_age <- glm(income_binary ~ age + age_squared, data = dataset1, family = "binomial")
+
+# View model summary
+summary(model_age)
+```
+
+### Results
+
+The logistic regression model revealed that both the age and age squared terms were statistically significant (p < 0.001). The positive coefficient for age and the negative coefficient for age squared indicate a concave, inverted U-shaped relationship: the probability of earning above $50K increases with age up to a certain point, before leveling off or declining slightly at older ages.
+
+### visualising the Relationship
+
+```{r}
+# Create a grid of ages for prediction
+age_grid <- data.frame(age = seq(min(dataset1$age), max(dataset1$age), length.out = 100))
+age_grid$age_squared <- age_grid$age^2
+
+# Predict probabilities
+age_grid$predicted_prob <- predict(model_age, newdata = age_grid, type = "response")
+
+# Plot
+ggplot(age_grid, aes(x = age, y = predicted_prob)) +
+  geom_line(color = "blue", size = 1.2) +
+  labs(title = "Predicted Probability of Earning >50K by Age",
+       x = "Age",
+       y = "Predicted Probability of >50K Income") +
+  theme_minimal()
+
+```
+
+### Interpretation
+
+The age-predicted probability graph shows an inverted U-shape trend in between age and the likelihood of being more than $50K earners. The likelihood increases smoothly through younger ages, peaks somewhere in the late 40s to early 50s, and then begins to plateau or decrease slightly. This suggests that income increase accelerates with age and experience until mid-career, but more age thereafter gives diminishing returns in high-income likelihood.
+
+This result directly addresses Research Question 3 and corroborates that the income-age relationship is non-linear. It aligns with Office for National Statistics (2015) reports, which identified that median pay in the UK also peaks in middle age before falling as employees near retirement. Such trends are also indicative of wider patterns in developed economies, with earnings increasing with experience but potentially dropping later in life due to reasons such as health problems, shifts in labour needs, or part-time conversions.
+
+From an ethics and sustainability perspective, these results highlight the importance of equal treatment in the workplace to older workers. In the absence of facilitative career development, flexible work arrangements, and strong anti-age-discrimination policies, older workers can be prematurely trapped in their careers, have lower earning capacity, and lose high-earning opportunities. Promoting equity to older age groups is critical to having a sustainable, inclusive, and flexible workforce in ageing populations.
+
+# Discussion
+
+This study attempted to model determinants of the probability of earning more than $50K using the 1994 U.S. Census data with particular focus on working hours, education, industry of work, and age. After considerable exploratory analysis and formal modelling, several key findings were determined.
+
+First, for Research Question 1, logistic regression analysis established a positive association between hours worked per week and the probability of earning more than $50K. The chances stayed low for the employees working below 40 hours a week but increased significantly from thereon. These findings substantiate Cha and Weeden (2014), who documented longer working hours paying premiums particularly within professional and management occupations. But from a sustainability perspective, encouraging overwork also raises serious ethical concerns regarding work-life balance, worker health, and structural discrimination against individuals who cannot work long hours because they have caregiving or health responsibilities.
+
+Second, as part of Answer to Research Question 2, the education level by workclass interaction was significant. Increased levels of higher education generally increased the chances of earning above $50K; however, the magnitude of this effect varied extensively across the areas of employment. The private sector offered better financial returns for higher education than government sectors. This finding affirms Bahl and Sharma (2023), who showed that the employment sector mediates education returns significantly. From a moral point of view, these differences can deter high-quality individuals from entering socially valuable but less highly paid public sector careers, and undermine the sustainability of public services in the long term. In addition, sectoral pay differentials can be used to exacerbate underlying EDI issues if certain groups are disproportionately represented in lower-reward sectors due to structural barriers.
+
+Finally, in Research Question 3, when a quadratic term was added to the logistic model, a non-linear, inverted-U relationship was revealed between age and the chances of earning more than $50K. As with the example of the Office for National Statistics (2015), the trend indicated that earnings rise with experience and age but stabilize or diminish as one reaches the latter stages of their working life. This result highlights the importance of enabling older workers through the use of anti-discrimination strategies, career development, and flexible working arrangements to prevent marginalization and income stagnation, especially as demographic change leads to aging in many economies.
+
+Despite these strong results, the research is constrained by a few limitations. The sample is derived from information for 1994 and was therefore not representative of today's labour market. In addition, important explanatory variables such as area, sector, and years of experience were missing or missing in some instances, which limited the depth of the models. Finally, logistic regression only holds under linearity on the logit scale and cannot capture complex non-linear interactions between multiple variables unless higher-order methodologies are utilised.
+
+Future studies would extend from this research by using machine learning methods (i.e., random forests, gradient boosting) to better capture non-linearities and higher-order interactions, employing more up-to-date data, and looking at other socio-demographic controls such as marital status, gender, and race in order to build a deeper understanding of income inequality.
+
+# Conclusion
+
+This current project took on socio-economic variables that impacted the probability of earning more than $50K using the 1994 U.S. Census data set. Three key findings were obtained using exploratory data analysis and logistic regression modeling: working more than 40 hours a week increases substantially the probability of high income; the economic returns to education vary considerably between work sectors, most highly rewarded in the private sector; and the interaction between age and income is non-linear, in the shape of an inverted-U, with peaks in mid-careers. Such conclusions are in keeping with existing literature and highlight notable sustainability, ethics, and EDI issues in the form of risks of overwork, field-based inequality, and age-bias discrimination. Subsequent work using more updated data and refined modelling methodologies should be able to shed additional insight into trends over time in the inequality of earnings and to direct more balanced labor policy.
+
+# References
+
+Bahl, S. and Sharma, A. (2023) 'Informality, Education-Occupation Mismatch, and Wages: Evidence from India', *arXiv preprint*, arXiv:2302.12999.
+
+Cha, Y. and Weeden, K.A. (2014) 'Overwork and the Slow Convergence in the Gender Gap in Wages', *American Sociological Review*, 79(3), pp. 457–484. doi: 10.1177/0003122414528936.
+
+Office for National Statistics (ONS) (2015) 'Analysis of Factors Affecting Earnings using Annual Survey of Hours and Earnings: 2015', *Office for National Statistics*. Available at: https://www.ons.gov.uk/employmentandlabourmarket/peopleinwork/earningsandworkinghours/articles/analysisoffactorsaffectingearningsusingannualsurveyofhoursandearnings/2015 (Accessed: 27 April 2025).
+
+
+
+
